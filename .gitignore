@@ -1,0 +1,28 @@
+# Disposable lab state and local artifacts
+/demo/ansible-local-lab/.state/
+**/__pycache__/
+*.py[cod]
+*.retry
+*.log
+.coverage
+.pytest_cache/
+.venv/
+venv/
+
+# Local credentials, backups, and machine-specific data
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+*.kdbx
+*.sops.*
+*.sqlite
+*.sqlite3
+*.db
+*.bak
+*.backup
+.DS_Store
+Thumbs.db

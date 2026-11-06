@@ -1,0 +1,60 @@
+---
+- name: Demonstrate guarded local config deployment
+  hosts: local_demo
+  gather_facts: false
+  vars:
+    service_port: 8080
+    lab_root: "{{ playbook_dir }}/.."
+    state_dir: "{{ lab_root }}/.state"
+    backup_dir: "{{ state_dir }}/backup"
+    live_file: "{{ state_dir }}/live/service.json"
+    staging_file: "{{ state_dir }}/staging/service.json"
+    backup_file: "{{ backup_dir }}/service.json"
+  tasks:
+    - name: Ensure local lab directories exist
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0700"
+      loop:
+        - "{{ state_dir }}"
+        - "{{ state_dir }}/live"
+        - "{{ state_dir }}/staging"
+        - "{{ backup_dir }}"
+
+    - name: Render candidate config to isolated staging
+      ansible.builtin.template:
+        src: "../templates/service.json.j2"
+        dest: "{{ staging_file }}"
+        mode: "0600"
+
+    - name: Validate candidate config before application
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ lab_root }}/scripts/config_ops.py"
+          - validate
+          - "{{ staging_file }}"
+      changed_when: false
+
+    - name: Safely apply candidate and back up previous state if changed
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ lab_root }}/scripts/config_ops.py"
+          - apply
+          - "{{ staging_file }}"
+          - "{{ live_file }}"
+          - "{{ backup_file }}"
+      register: deployment
+      changed_when: "'APPLIED' in deployment.stdout"
+
+    - name: Verify resulting live configuration
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ lab_root }}/scripts/config_ops.py"
+          - verify
+          - "{{ staging_file }}"
+          - "{{ live_file }}"
+      changed_when: false

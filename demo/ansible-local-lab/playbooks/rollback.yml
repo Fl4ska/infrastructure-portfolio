@@ -1,0 +1,19 @@
+---
+- name: Demonstrate explicit local rollback
+  hosts: local_demo
+  gather_facts: false
+  vars:
+    lab_root: "{{ playbook_dir }}/.."
+    live_file: "{{ lab_root }}/.state/live/service.json"
+    backup_file: "{{ lab_root }}/.state/backup/service.json"
+  tasks:
+    - name: Restore verified previous configuration explicitly
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ lab_root }}/scripts/config_ops.py"
+          - rollback
+          - "{{ backup_file }}"
+          - "{{ live_file }}"
+      register: rollback_result
+      changed_when: "'RESTORED' in rollback_result.stdout"
