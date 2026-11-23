@@ -1,3 +1,6 @@
+# Internal audit reports, not part of employer-facing portfolio
+/docs/reports/
+
 # Disposable lab state and local artifacts
 /demo/ansible-local-lab/.state/
 **/__pycache__/

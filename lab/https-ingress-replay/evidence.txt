@@ -1,0 +1,41 @@
+23 November 2026 — independent pre-publication replay, Ubuntu 24.04 QEMU guest
+Two real executions of: bash lab/https-ingress-replay/replay.sh "$VM"
+These are observations from a *synthetic* systemd/TCP experiment, not historical production logs.
+PIDs below are ephemeral guest process IDs. Private VM credentials and host identifiers are not included.
+
+RUN 1 (new guest, after verified clean start)
+OBS ss (primary): LISTEN 0      5      0.0.0.0:18080 0.0.0.0:* users:(("python3",pid=845,fd=3))
+PASS before fault: primary owns the socket and returns HTTP 200
+OBS systemctl primary Result: timeout
+OBS ss (fallback): LISTEN 0      5      0.0.0.0:18080 0.0.0.0:* users:(("python3",pid=855,fd=3))
+PASS timeout: systemd recorded timeout, OnFailure started fallback, HTTP 503
+OBS systemctl primary ActiveState: failed
+OBS journal (bind): OSError: [Errno 98] Address already in use
+OBS ss (conflict): LISTEN 0      5      0.0.0.0:18080 0.0.0.0:* users:(("python3",pid=855,fd=3))
+PASS conflict: journal reported Address already in use; fallback still owns the socket
+OBS systemctl fallback MainPID: 0
+OBS ss (restored primary): LISTEN 0      5      0.0.0.0:18080 0.0.0.0:* users:(("python3",pid=941,fd=3))
+PASS ordered handoff: fallback stopped before bind; primary again owns the socket and returns HTTP 200
+PASS controller HTTP 200 with primary body
+PASS replay units removed and guest port released
+
+RUN 2 (same dedicated guest after first-run cleanup)
+OBS ss (primary): LISTEN 0      5      0.0.0.0:18080 0.0.0.0:* users:(("python3",pid=1049,fd=3))
+PASS before fault: primary owns the socket and returns HTTP 200
+OBS systemctl primary Result: timeout
+OBS ss (fallback): LISTEN 0      5      0.0.0.0:18080 0.0.0.0:* users:(("python3",pid=1060,fd=3))
+PASS timeout: systemd recorded timeout, OnFailure started fallback, HTTP 503
+OBS systemctl primary ActiveState: failed
+OBS journal (bind): OSError: [Errno 98] Address already in use
+OBS ss (conflict): LISTEN 0      5      0.0.0.0:18080 0.0.0.0:* users:(("python3",pid=1060,fd=3))
+PASS conflict: journal reported Address already in use; fallback still owns the socket
+OBS systemctl fallback MainPID: 0
+OBS ss (restored primary): LISTEN 0      5      0.0.0.0:18080 0.0.0.0:* users:(("python3",pid=1145,fd=3))
+PASS ordered handoff: fallback stopped before bind; primary again owns the socket and returns HTTP 200
+PASS controller HTTP 200 with primary body
+PASS replay units removed and guest port released
+
+The signed Ubuntu image passed verification before the replay. After both runs, QEMU guest
+was shut down and its own VM artifacts removed. No lab ports remained listening.
+Limitations: HTTP replaces TLS; this exercise deliberately selects the losing scheduling
+order and does not prove the historical origin of the production stop, uptime, or session continuity.

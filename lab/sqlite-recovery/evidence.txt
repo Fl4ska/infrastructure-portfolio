@@ -1,0 +1,35 @@
+23 November 2026 — synthetic SQLite restore in WSL2
+
+Commands:
+  python3 -B lab/sqlite-recovery/recovery.py (twice)
+  python3 -B -m unittest discover -s lab/sqlite-recovery -v
+
+Python 3.14.4 | SQLite 3.46.1
+PASS snapshot: SQLite backup API with committed WAL frames and an open writer
+PASS manifest size, SHA-256 and integrity_check; data revision=2
+shipment A-100 ready units=7
+shipment B-200 queued units=2
+shipment C-300 ready units=4
+PASS SQL contents: 3 shipment rows, ready_units=11
+PASS snapshot: SQLite backup API with committed WAL frames and an open writer
+PASS manifest size, SHA-256 and integrity_check; data revision=2
+shipment A-100 ready units=7
+shipment B-200 queued units=2
+shipment C-300 ready units=4
+PASS SQL contents: 3 shipment rows, ready_units=11
+test_corrupt_database_rejected_even_if_manifest_matches (test_recovery.RestoreTests.test_corrupt_database_rejected_even_if_manifest_matches) ... ok
+test_manifest_must_describe_exact_file_and_valid_metadata (test_recovery.RestoreTests.test_manifest_must_describe_exact_file_and_valid_metadata) ... ok
+test_missing_snapshot_rejected (test_recovery.RestoreTests.test_missing_snapshot_rejected) ... ok
+test_never_overwrites_existing_destination (test_recovery.RestoreTests.test_never_overwrites_existing_destination) ... ok
+test_recovers_contents_of_committed_wal (test_recovery.RestoreTests.test_recovers_contents_of_committed_wal) ... ok
+test_rejects_same_size_with_wrong_hash (test_recovery.RestoreTests.test_rejects_same_size_with_wrong_hash) ... ok
+test_rejects_unlisted_bundle_file (test_recovery.RestoreTests.test_rejects_unlisted_bundle_file) ... ok
+test_truncated_file_rejected (test_recovery.RestoreTests.test_truncated_file_rejected) ... ok
+test_valid_but_older_snapshot_rejected (test_recovery.RestoreTests.test_valid_but_older_snapshot_rejected) ... ok
+test_wrong_rows_rejected_even_with_current_revision (test_recovery.RestoreTests.test_wrong_rows_rejected_even_with_current_revision) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 0.714s
+
+OK
+SQLite scratch parent is empty after both examples and the unit suite
