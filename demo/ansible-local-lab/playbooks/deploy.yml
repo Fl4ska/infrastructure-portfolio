@@ -4,13 +4,38 @@
   gather_facts: false
   vars:
     service_port: 8080
-    lab_root: "{{ playbook_dir }}/.."
+    lab_root: "{{ playbook_dir | dirname }}"
     state_dir: "{{ lab_root }}/.state"
     backup_dir: "{{ state_dir }}/backup"
     live_file: "{{ state_dir }}/live/service.json"
     staging_file: "{{ state_dir }}/staging/service.json"
     backup_file: "{{ backup_dir }}/service.json"
   tasks:
+    - name: Validate original service port
+      ansible.builtin.assert:
+        that:
+          - >-
+            (service_port is integer or
+             (service_port is string and service_port is match('[0-9]{1,5}\\Z')))
+            and 1024 <= (service_port | int) <= 65535
+        fail_msg: "INVALID_SERVICE_PORT: use an integer from 1024 through 65535 or its decimal string"
+
+    - name: Check lab paths before writing files
+      ansible.builtin.command:
+        argv:
+          - "{{ ansible_playbook_python }}"
+          - "{{ lab_root }}/scripts/config_ops.py"
+          - check-paths
+          - "{{ state_dir }}"
+          - "{{ state_dir }}/live"
+          - "{{ state_dir }}/staging"
+          - "{{ backup_dir }}"
+          - "{{ staging_file }}"
+          - "{{ live_file }}"
+          - "{{ backup_file }}"
+      check_mode: false
+      changed_when: false
+
     - name: Ensure local lab directories exist
       ansible.builtin.file:
         path: "{{ item }}"
@@ -31,7 +56,7 @@
     - name: Validate candidate config before application
       ansible.builtin.command:
         argv:
-          - python3
+          - "{{ ansible_playbook_python }}"
           - "{{ lab_root }}/scripts/config_ops.py"
           - validate
           - "{{ staging_file }}"
@@ -40,19 +65,19 @@
     - name: Safely apply candidate and back up previous state if changed
       ansible.builtin.command:
         argv:
-          - python3
+          - "{{ ansible_playbook_python }}"
           - "{{ lab_root }}/scripts/config_ops.py"
           - apply
           - "{{ staging_file }}"
           - "{{ live_file }}"
           - "{{ backup_file }}"
       register: deployment
-      changed_when: "'APPLIED' in deployment.stdout"
+      changed_when: deployment.stdout == 'APPLIED'
 
     - name: Verify resulting live configuration
       ansible.builtin.command:
         argv:
-          - python3
+          - "{{ ansible_playbook_python }}"
           - "{{ lab_root }}/scripts/config_ops.py"
           - verify
           - "{{ staging_file }}"

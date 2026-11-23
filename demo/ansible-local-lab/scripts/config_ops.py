@@ -5,12 +5,19 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import stat
 import sys
 import tempfile
 
 
+def read_regular_file(path: Path) -> bytes:
+    if not stat.S_ISREG(path.lstat().st_mode):
+        raise ValueError(f"expected a regular file: {path}")
+    return path.read_bytes()
+
+
 def validate(path: Path) -> bytes:
-    data = path.read_bytes()
+    data = read_regular_file(path)
     obj = json.loads(data)
     if not isinstance(obj, dict) or set(obj) != {
         "service", "listen_host", "port", "log_level"
@@ -42,8 +49,11 @@ def atomic_write(dest: Path, contents: bytes) -> None:
 
 def apply(candidate: Path, live: Path, backup: Path) -> str:
     new_data = validate(candidate)
-    if live.exists():
+    try:
         old_data = validate(live)
+    except FileNotFoundError:
+        pass
+    else:
         if old_data == new_data:
             return "UNCHANGED"
         atomic_write(backup, old_data)
@@ -58,32 +68,55 @@ def verify(candidate: Path, live: Path) -> str:
 
 
 def rollback(backup: Path, live: Path) -> str:
-    if not backup.is_file():
-        raise FileNotFoundError("no previous version to restore")
-    data = validate(backup)
-    if live.is_file() and validate(live) == data:
+    try:
+        data = validate(backup)
+    except FileNotFoundError as exc:
+        raise FileNotFoundError("no previous version to restore") from exc
+
+    # Compare bytes without requiring the file being repaired to be valid JSON.
+    try:
+        live_data = read_regular_file(live)
+    except FileNotFoundError:
+        live_data = None
+    if live_data == data:
         return "UNCHANGED"
     atomic_write(live, data)
     return "RESTORED"
 
 
-def lab_path(arg: str) -> Path:
-    """CLI only: do not accept destinations outside this lab's .state tree."""
-    state_dir = Path(__file__).resolve().parents[1] / ".state"
-    if state_dir.is_symlink():
-        raise ValueError("lab state directory must not be a symlink")
-    state = state_dir.resolve()
-    target = Path(arg).resolve()
-    if target == state or not target.is_relative_to(state):
+def lab_path(arg: str, *, allow_state_root: bool = False) -> Path:
+    """Reject paths outside this lab's state and symlinked state components."""
+    state = Path(__file__).resolve().parents[1] / ".state"
+    target = Path(arg).absolute()
+    if (
+        not target.is_relative_to(state)
+        or ".." in target.relative_to(state).parts
+        or (target == state and not allow_state_root)
+    ):
         raise ValueError("file path must be inside the local .state directory")
+
+    for component in (target, *target.parents):
+        if component == state.parent:
+            break
+        try:
+            mode = component.lstat().st_mode
+        except FileNotFoundError:
+            continue
+        if stat.S_ISLNK(mode):
+            raise ValueError(f"symlink is not allowed in lab state: {component}")
     return target
 
 
 def main(argv: list[str]) -> int:
     if len(argv) < 3:
-        raise ValueError("usage: config_ops.py MODE FILE [FILE...]")
+        raise ValueError("usage: config_ops.py MODE PATH [PATH...]")
     mode = argv[1]
-    args = [lab_path(arg) for arg in argv[2:]]
+    args = [lab_path(arg, allow_state_root=mode == "check-paths") for arg in argv[2:]]
+    if len(set(args)) != len(args):
+        raise ValueError("operation requires distinct file paths")
+    if mode == "check-paths":
+        print("PATHS_OK")
+        return 0
     if mode == "validate" and len(args) == 1:
         validate(*args)
         result = "VALID"
@@ -102,6 +135,6 @@ def main(argv: list[str]) -> int:
 if __name__ == "__main__":
     try:
         sys.exit(main(sys.argv))
-    except (ValueError, OSError, json.JSONDecodeError) as exc:
+    except (ValueError, OSError) as exc:
         print(f"FAILED: {exc}", file=sys.stderr)
         sys.exit(2)
