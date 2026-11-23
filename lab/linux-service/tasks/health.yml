@@ -1,0 +1,59 @@
+---
+- name: Check that the portfolio nginx unit is active
+  ansible.builtin.command: systemctl is-active portfolio-nginx.service
+  changed_when: false
+
+- name: Read nginx master PID from systemd
+  ansible.builtin.command: systemctl show --property=MainPID --value portfolio-nginx.service
+  register: lab_master_pid
+  changed_when: false
+
+- name: Inspect the guest TCP listener and owner
+  ansible.builtin.command:
+    argv: [ss, -H, -ltnp, "sport = :{{ lab_listen_port }}"]
+  register: lab_listener
+  changed_when: false
+
+- name: Require the expected listening address and nginx master
+  ansible.builtin.assert:
+    that:
+      - lab_master_pid.stdout | int > 0
+      - (lab_listen_address ~ ':' ~ lab_listen_port) in lab_listener.stdout
+      - ('pid=' ~ lab_master_pid.stdout ~ ',') in lab_listener.stdout
+    fail_msg: "LAB_LISTENER_MISMATCH {{ lab_listener.stdout }}"
+
+- name: Check the forwarded TCP port from the controller
+  ansible.builtin.wait_for:
+    host: "{{ lab_probe_host }}"
+    port: "{{ lab_probe_port }}"
+    timeout: 8
+  delegate_to: localhost
+  become: false
+
+- name: Request the portfolio virtual host from the controller
+  ansible.builtin.uri:
+    url: "http://{{ lab_probe_host }}:{{ lab_probe_port }}/healthz"
+    headers:
+      Host: "{{ lab_server_name }}"
+    status_code: [200, 503]
+    return_content: true
+    follow_redirects: none
+    use_proxy: false
+    use_netrc: false
+    timeout: 3
+  register: lab_http
+  until: >-
+    (lab_http.status | default(-1)) in [200, 503]
+    and (lab_http.content | default('') | trim) == ('portfolio-nginx revision=' ~ lab_expected_revision)
+  retries: 5
+  delay: 1
+  delegate_to: localhost
+  become: false
+
+- name: Require HTTP 200 and the exact deployed revision
+  ansible.builtin.assert:
+    that:
+      - lab_http.status == 200
+      - (lab_http.content | trim) == ('portfolio-nginx revision=' ~ lab_expected_revision)
+    success_msg: "LAB_HTTP_OK status=200 revision={{ lab_expected_revision }}"
+    fail_msg: "LAB_HTTP_MISMATCH expected=200 revision={{ lab_expected_revision }} actual={{ lab_http.status }} body={{ lab_http.content | trim }}"

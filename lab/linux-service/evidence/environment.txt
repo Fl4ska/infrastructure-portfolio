@@ -1,0 +1,22 @@
+23 November 2026 — local VM validation environment
+
+Windows 11 Pro, build 26200
+WSL 2.7.11.0, kernel 6.18.33.2-microsoft-standard-WSL2
+Controller: Ubuntu 26.04 amd64, Python 3.14.4, Ansible Core 2.21.3, OpenSSH 10.2p1
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.3), TCG
+Guest: Ubuntu 24.04, systemd-detect-virt = qemu, Python 3.12.3
+Guest: cloud-init 26.2-0ubuntu1~24.04.2
+Guest: systemd 255 (255.4-1ubuntu8.18), nginx 1.24.0 (1.24.0-2ubuntu7.21)
+
+Image: Ubuntu Minimal noble release-20261105
+gpgv: Good signature from Ubuntu UEC Image Automatic Signing Key
+406630c08b5e545fcc7209854b129d47e3af822db128c9f19336593b5a2d3fe0  ubuntu-24.04-minimal-cloudimg-amd64.img
+sha256sum: ubuntu-24.04-minimal-cloudimg-amd64.img: OK
+
+WSL listener check: qemu-system-x86, 127.0.0.1:22222 and 127.0.0.1:18080
+Windows listener check: 127.0.0.1:22222 and 127.0.0.1:18080
+Guest verification: sudo systemd-analyze verify /etc/systemd/system/portfolio-nginx.service (exit 0)
+Placeholder inventory: LAB_TARGET_REJECTED before SSH task (exit 2)
+
+Controller static checks: 4 tests OK, Bash syntax and both Ansible --syntax-check invocations passed
+P0 regression: 22 tests OK, isolated localhost smoke returned PASS

@@ -1,0 +1,15 @@
+[Unit]
+Description=Portfolio lab nginx
+After=network.target
+
+[Service]
+Type=exec
+ExecStartPre=/usr/sbin/nginx -t -c /etc/portfolio-nginx/live.conf
+ExecStart=/usr/sbin/nginx -c /etc/portfolio-nginx/live.conf
+ExecReload=/usr/sbin/nginx -t -c /etc/portfolio-nginx/live.conf
+ExecReload=/usr/bin/kill -s HUP $MAINPID
+KillSignal=SIGQUIT
+TimeoutStopSec=15
+
+[Install]
+WantedBy=multi-user.target

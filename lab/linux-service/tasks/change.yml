@@ -1,0 +1,97 @@
+---
+- name: Write the changed candidate to staging only
+  ansible.builtin.copy:
+    content: "{{ lab_rendered }}"
+    dest: "{{ lab_candidate_config }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Validate the staged candidate with nginx
+  ansible.builtin.command:
+    argv: [/usr/sbin/nginx, -t, -c, "{{ lab_candidate_config }}"]
+  changed_when: false
+
+- name: Save a verified baseline before changing live
+  when: lab_live_stat.stat.exists
+  block:
+    - name: Require a known live revision before saving a backup
+      ansible.builtin.assert:
+        that: lab_old_revision | length > 0
+        fail_msg: LAB_BASELINE_REVISION_MISSING
+
+    - name: Validate the current live configuration
+      ansible.builtin.command:
+        argv: [/usr/sbin/nginx, -t, -c, "{{ lab_live_config }}"]
+      changed_when: false
+
+    - name: Check the baseline through the service before saving it
+      ansible.builtin.include_tasks: health.yml
+      vars:
+        lab_expected_revision: "{{ lab_old_revision }}"
+
+    - name: Save the previous validated and healthy file
+      ansible.builtin.copy:
+        content: "{{ lab_old_content }}"
+        dest: "{{ lab_backup_config }}"
+        owner: root
+        group: root
+        mode: "0644"
+
+- name: Apply candidate and check runtime health
+  block:
+    - name: Activate the validated candidate file
+      ansible.builtin.copy:
+        src: "{{ lab_candidate_config }}"
+        dest: "{{ lab_live_config }}"
+        remote_src: true
+        mode: "0644"
+
+    - name: Start first install or reload existing nginx
+      ansible.builtin.systemd_service:
+        name: "{{ lab_unit }}"
+        enabled: true
+        state: "{{ 'reloaded' if lab_live_stat.stat.exists else 'started' }}"
+
+    - name: Verify the candidate after applying it
+      ansible.builtin.include_tasks: health.yml
+      vars:
+        lab_expected_revision: "{{ lab_revision }}"
+
+  rescue:
+    - name: Record which candidate check failed
+      ansible.builtin.set_fact:
+        lab_deploy_failed_task: "{{ ansible_failed_task.name }}"
+        lab_deploy_failed_detail: "{{ ansible_failed_result.msg | default('see original task') }}"
+
+    - name: Attempt recovery and distinguish a recovery failure
+      block:
+        - name: Restore and check the previous revision
+          ansible.builtin.include_tasks: restore.yml
+          when: lab_live_stat.stat.exists
+
+        - name: Clean up a failed first install
+          when: not lab_live_stat.stat.exists
+          block:
+            - name: Stop and disable the first installation unit
+              ansible.builtin.systemd_service:
+                name: "{{ lab_unit }}"
+                state: stopped
+                enabled: false
+
+            - name: Remove the first installation live file
+              ansible.builtin.file:
+                path: "{{ lab_live_config }}"
+                state: absent
+
+      rescue:
+        - name: Report failed deployment and failed recovery
+          ansible.builtin.fail:
+            msg: "LAB_RECOVERY_FAILED original={{ lab_deploy_failed_task }} recovery={{ ansible_failed_task.name }}"
+
+    - name: Report candidate failure even after recovery
+      ansible.builtin.fail:
+        msg: >-
+          LAB_DEPLOY_FAILED task={{ lab_deploy_failed_task }}
+          detail={{ lab_deploy_failed_detail }}
+          recovery={{ 'restored:' ~ lab_recovery_revision if lab_live_stat.stat.exists else 'first-install-stopped' }}

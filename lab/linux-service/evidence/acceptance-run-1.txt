@@ -1,0 +1,24 @@
+23 November 2026 — first complete acceptance on a fresh QEMU VM
+From lab/linux-service: bash tests/acceptance.sh "$VM"
+
+SSH is ready. Cloud-init and the VM marker were verified.
+PASS clean deploy: real HTTP 200 with revision v1, wrong Host returned 421, no backup on first install
+PASS repeat deploy: changed=0; unchanged live bytes/inode/mtime, master start and reload count; HTTP 200 v1
+PASS candidate syntax: nginx rejected unknown directive before activation; HTTP 200 v1 unchanged
+PASS runtime fault: activated v2 returned HTTP 503; deploy exited 2; automatic recovery verified HTTP 200 v1
+PASS explicit rollback: 200 v2 → 200 v1; repeat changed=0 with files and unit unchanged
+PASS invalid backup: rejected by nginx, live and runtime unchanged; HTTP 200 v1
+DIAG before: nginx unit failed, journal reported Address already in use, listener belonged to python3, guest and controller returned 404
+PASS diagnosis: stopped only the test unit, nginx owns the listener again, guest and controller returned HTTP 200
+PASS missing SSH: Ansible exited 4 as UNREACHABLE
+PASS all Linux VM acceptance checks
+initial Ansible recap: ok=28   changed=7    unreachable=0    failed=0    skipped=8    rescued=0    ignored=0
+repeat Ansible recap: ok=24   changed=0    unreachable=0    failed=0    skipped=3    rescued=0    ignored=0
+syntax Ansible recap: ok=16   changed=1    unreachable=0    failed=1    skipped=2    rescued=0    ignored=0
+http503 Ansible recap: ok=55   changed=6    unreachable=0    failed=1    skipped=4    rescued=1    ignored=0
+LAB_DEPLOY_FAILED task=Require HTTP 200 and the exact deployed revision detail=LAB_HTTP_MISMATCH expected=200 revision=v2 actual=503 body=portfolio-nginx revision=v2 recovery=restored:v1
+update Ansible recap: ok=38   changed=3    unreachable=0    failed=0    skipped=5    rescued=0    ignored=0
+rollback Ansible recap: ok=21   changed=2    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+rollback-repeat Ansible recap: ok=21   changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+bad-backup Ansible recap: ok=7    changed=0    unreachable=0    failed=1    skipped=0    rescued=0    ignored=0
+no-ssh Ansible recap: ok=1    changed=0    unreachable=1    failed=0    skipped=0    rescued=0    ignored=0

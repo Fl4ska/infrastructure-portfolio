@@ -1,0 +1,8 @@
+---
+lab_config_dir: /etc/portfolio-nginx
+lab_live_config: /etc/portfolio-nginx/live.conf
+lab_candidate_config: /etc/portfolio-nginx/candidate.conf
+lab_backup_config: /etc/portfolio-nginx/previous.conf
+lab_unit: portfolio-nginx.service
+lab_revision: v1
+lab_fault: none

@@ -1,0 +1,8 @@
+23 November 2026 — first deployment fault on a separate fresh QEMU VM
+From lab/linux-service: bash tests/first-install-failure.sh "$VM"
+
+SSH is ready. Cloud-init and the VM marker were verified.
+PASS failed first install: HTTP 503 detected; deploy exited 2; unit stopped and disabled, no live, backup or guest listener
+LAB_DEPLOY_FAILED task=Require HTTP 200 and the exact deployed revision detail=LAB_HTTP_MISMATCH expected=200 revision=v1 actual=503 body=portfolio-nginx revision=v1 recovery=first-install-stopped
+QEMU cleanup verified: test VM removed, accepted VM stopped, no WSL listeners on either lab port
+Windows: no remaining listeners on lab ports 22222 and 18080

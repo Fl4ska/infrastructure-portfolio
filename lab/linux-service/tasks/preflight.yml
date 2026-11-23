@@ -1,0 +1,37 @@
+---
+- name: Require one loopback-forwarded SSH target with a lab identity
+  ansible.builtin.assert:
+    that:
+      - not ansible_check_mode
+      - ansible_play_hosts_all | length == 1
+      - ansible_connection == 'ssh'
+      - ansible_host == '127.0.0.1'
+      - ansible_user == 'portfolio'
+      - lab_probe_host == '127.0.0.1'
+      - lab_vm_id is match('^portfolio-[0-9a-f]{32}$')
+      - lab_listen_address in ['0.0.0.0', '127.0.0.1']
+      - 1024 <= (lab_listen_port | int) <= 65535
+      - 1024 <= (lab_probe_port | int) <= 65535
+      - lab_server_name == 'portfolio.test'
+    fail_msg: LAB_TARGET_REJECTED use the inventory from vm.sh
+  delegate_to: localhost
+  become: false
+
+- name: Gather guest platform facts over SSH
+  ansible.builtin.setup:
+
+- name: Read the guest identity written by cloud-init
+  ansible.builtin.slurp:
+    src: /etc/portfolio-lab-id
+  register: lab_identity
+
+- name: Verify Ubuntu VM identity before changing the guest
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.distribution == 'Ubuntu'
+      - ansible_facts.distribution_version == '24.04'
+      - ansible_facts.service_mgr == 'systemd'
+      - ansible_facts.virtualization_role == 'guest'
+      - ansible_facts.virtualization_type in ['kvm', 'qemu']
+      - lab_identity.content | b64decode | trim == lab_vm_id
+    fail_msg: LAB_TARGET_REJECTED guest platform or VM ID does not match

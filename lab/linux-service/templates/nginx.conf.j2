@@ -1,0 +1,37 @@
+# portfolio_revision={{ lab_revision }}
+user www-data;
+daemon off;
+worker_processes 1;
+pid /run/portfolio-nginx.pid;
+error_log stderr notice;
+
+{% if lab_fault == 'syntax' %}
+portfolio_deliberately_invalid on;
+{% endif %}
+events {
+    worker_connections 64;
+}
+
+http {
+    access_log off;
+
+    server {
+        listen {{ lab_listen_address }}:{{ lab_listen_port }} default_server;
+        server_name _;
+        return 421;
+    }
+
+    server {
+        listen {{ lab_listen_address }}:{{ lab_listen_port }};
+        server_name {{ lab_server_name }};
+
+        location = /healthz {
+            default_type text/plain;
+            return {{ 503 if lab_fault == 'http503' else 200 }} "portfolio-nginx revision={{ lab_revision }}\n";
+        }
+
+        location / {
+            return 404;
+        }
+    }
+}

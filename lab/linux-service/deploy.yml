@@ -1,0 +1,112 @@
+---
+- name: Deploy one portfolio nginx revision safely
+  hosts: portfolio
+  gather_facts: false
+  become: true
+  vars_files: [vars/service.yml]
+
+  pre_tasks:
+    - name: Guard the target and verify the guest identity
+      ansible.builtin.import_tasks: tasks/preflight.yml
+
+    - name: Validate the requested revision and fault mode
+      ansible.builtin.assert:
+        that:
+          - lab_revision is match('^[a-z0-9][a-z0-9-]{0,31}$')
+          - lab_fault in ['none', 'syntax', 'http503']
+
+  tasks:
+    - name: Inspect installed packages
+      ansible.builtin.package_facts:
+        manager: apt
+
+    - name: Install nginx and diagnostic tools through APT
+      ansible.builtin.apt:
+        name: [nginx, curl, iproute2]
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+        install_recommends: false
+        policy_rc_d: 101
+        lock_timeout: 120
+      when: >
+        'nginx' not in ansible_facts.packages or
+        'curl' not in ansible_facts.packages or
+        'iproute2' not in ansible_facts.packages
+
+    - name: Keep the package default site stopped on this dedicated guest
+      ansible.builtin.systemd_service:
+        name: nginx.service
+        state: stopped
+        enabled: false
+
+    - name: Create the portfolio configuration directory
+      ansible.builtin.file:
+        path: "{{ lab_config_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Install the dedicated systemd unit
+      ansible.builtin.copy:
+        src: files/portfolio-nginx.service
+        dest: /etc/systemd/system/portfolio-nginx.service
+        owner: root
+        group: root
+        mode: "0644"
+      register: lab_unit_file
+
+    - name: Reload unit definitions after changing the unit
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+      when: lab_unit_file.changed
+
+    - name: Inspect the current live file
+      ansible.builtin.stat:
+        path: "{{ lab_live_config }}"
+        follow: false
+      register: lab_live_stat
+
+    - name: Reject a non-regular live file
+      ansible.builtin.assert:
+        that: not lab_live_stat.stat.exists or (lab_live_stat.stat.isreg | default(false))
+        fail_msg: LAB_LIVE_NOT_REGULAR
+
+    - name: Read the current live file
+      ansible.builtin.slurp:
+        src: "{{ lab_live_config }}"
+      when: lab_live_stat.stat.exists
+      register: lab_live
+
+    - name: Render the requested config and read the live revision
+      ansible.builtin.set_fact:
+        lab_rendered: "{{ lookup('ansible.builtin.template', 'templates/nginx.conf.j2') }}"
+        lab_old_content: "{{ lab_live.content | default('') | b64decode }}"
+
+    - name: Read the revision marker from the live file
+      ansible.builtin.set_fact:
+        lab_old_revision: "{{ lab_old_content | regex_findall('(?m)^# portfolio_revision=([a-z0-9][a-z0-9-]{0,31})$') | first | default('') }}"
+
+    - name: Stage and apply a changed configuration
+      ansible.builtin.include_tasks: tasks/change.yml
+      when: lab_rendered != lab_old_content
+
+    - name: Confirm the unchanged installed config
+      when: lab_rendered == lab_old_content
+      block:
+        - name: Validate the unchanged live file
+          ansible.builtin.command:
+            argv: [/usr/sbin/nginx, -t, -c, "{{ lab_live_config }}"]
+          changed_when: false
+
+        - name: Ensure the unchanged service is running
+          ansible.builtin.systemd_service:
+            name: "{{ lab_unit }}"
+            state: started
+            enabled: true
+
+        - name: Verify the unchanged service
+          ansible.builtin.include_tasks: tasks/health.yml
+          vars:
+            lab_expected_revision: "{{ lab_revision }}"

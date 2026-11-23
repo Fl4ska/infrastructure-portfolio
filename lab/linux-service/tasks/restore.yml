@@ -1,0 +1,50 @@
+---
+- name: Inspect the previous configuration
+  ansible.builtin.stat:
+    path: "{{ lab_backup_config }}"
+    follow: false
+  register: lab_backup_stat
+
+- name: Require a regular previous configuration
+  ansible.builtin.assert:
+    that:
+      - lab_backup_stat.stat.isreg | default(false)
+    fail_msg: LAB_BACKUP_MISSING_OR_NOT_REGULAR
+
+- name: Validate the previous configuration with nginx
+  ansible.builtin.command:
+    argv: [/usr/sbin/nginx, -t, -c, "{{ lab_backup_config }}"]
+  changed_when: false
+
+- name: Read the previous configuration revision
+  ansible.builtin.slurp:
+    src: "{{ lab_backup_config }}"
+  register: lab_backup
+
+- name: Derive the expected revision for recovery
+  ansible.builtin.set_fact:
+    lab_recovery_revision: "{{ lab_backup.content | b64decode | regex_findall('(?m)^# portfolio_revision=([a-z0-9][a-z0-9-]{0,31})$') | first | default('') }}"
+
+- name: Require a valid previous revision marker
+  ansible.builtin.assert:
+    that: lab_recovery_revision | length > 0
+    fail_msg: LAB_BACKUP_REVISION_MISSING
+
+- name: Restore the verified previous file
+  ansible.builtin.copy:
+    src: "{{ lab_backup_config }}"
+    dest: "{{ lab_live_config }}"
+    remote_src: true
+    mode: "0644"
+  register: lab_restore_file
+
+- name: Apply the restored configuration to systemd
+  ansible.builtin.systemd_service:
+    name: "{{ lab_unit }}"
+    enabled: true
+    state: "{{ 'reloaded' if lab_restore_file.changed else 'started' }}"
+
+- name: Verify the restored service
+  ansible.builtin.include_tasks: health.yml
+  vars:
+    lab_expected_revision: "{{ lab_recovery_revision }}"

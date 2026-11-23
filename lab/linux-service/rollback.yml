@@ -1,0 +1,14 @@
+---
+- name: Restore the previous verified portfolio nginx configuration
+  hosts: portfolio
+  gather_facts: false
+  become: true
+  vars_files: [vars/service.yml]
+
+  pre_tasks:
+    - name: Guard the target and verify the guest identity
+      ansible.builtin.import_tasks: tasks/preflight.yml
+
+  tasks:
+    - name: Restore and verify the previous file
+      ansible.builtin.include_tasks: tasks/restore.yml
